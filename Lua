@@ -1,0 +1,114 @@
+-- Services
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local VirtualInputManager = game:GetService("VirtualInputManager")
+local VirtualUser = game:GetService("VirtualUser")
+
+local player = Players.LocalPlayer
+local playerGui = player:WaitForChild("PlayerGui")
+
+if playerGui:FindFirstChild("EncountersUltimateHub") then playerGui.EncountersUltimateHub:Destroy() end
+
+local config = {
+    AFKMode = false,
+    SpeedBoost = false,
+    TargetName = "",
+    Allies = {}
+}
+
+-- ================= สร้าง UI หลัก =================
+local screenGui = Instance.new("ScreenGui", playerGui)
+screenGui.Name = "EncountersUltimateHub"
+screenGui.ResetOnSpawn = false
+
+local mainFrame = Instance.new("Frame", screenGui)
+mainFrame.Size = UDim2.new(0, 300, 0, 450)
+mainFrame.Position = UDim2.new(0.5, -150, 0.5, -225)
+mainFrame.BackgroundColor3 = Color3.fromRGB(20, 20, 25)
+mainFrame.Active = true
+mainFrame.Draggable = true
+Instance.new("UICorner", mainFrame).CornerRadius = UDim.new(0, 10)
+
+-- ส่วนแสดงรายชื่อ
+local listContainer = Instance.new("ScrollingFrame", mainFrame)
+listContainer.Size = UDim2.new(0.9, 0, 0, 150)
+listContainer.Position = UDim2.new(0.05, 0, 0.05, 0)
+listContainer.BackgroundColor3 = Color3.fromRGB(30, 30, 40)
+listContainer.CanvasSize = UDim2.new(0, 0, 2, 0)
+Instance.new("UIListLayout", listContainer)
+
+-- ฟังก์ชันดึงรายชื่อผู้เล่น
+local function refreshPlayerList()
+    for _, child in pairs(listContainer:GetChildren()) do if child:IsA("TextButton") then child:Destroy() end end
+    
+    for _, p in pairs(Players:GetPlayers()) do
+        if p ~= player then
+            local btn = Instance.new("TextButton", listContainer)
+            btn.Size = UDim2.new(1, 0, 0, 30)
+            btn.Text = p.Name
+            btn.BackgroundColor3 = Color3.fromRGB(50, 50, 60)
+            btn.TextColor3 = Color3.new(1, 1, 1)
+            btn.MouseButton1Click:Connect(function()
+                config.TargetName = p.Name
+                print("ตั้งเป้าหมายเป็น: " .. p.Name)
+            end)
+        end
+    end
+end
+
+-- ปุ่ม Refresh รายชื่อ
+local refreshBtn = Instance.new("TextButton", mainFrame)
+refreshBtn.Size = UDim2.new(0.9, 0, 0, 30)
+refreshBtn.Position = UDim2.new(0.05, 0, 0.4, 0)
+refreshBtn.Text = "🔄 อัปเดตรายชื่อผู้เล่น"
+refreshBtn.BackgroundColor3 = Color3.fromRGB(0, 100, 200)
+refreshBtn.MouseButton1Click:Connect(refreshPlayerList)
+
+-- ฟังก์ชันสร้าง Toggle เดิม
+local function createToggle(text, callback)
+    local btn = Instance.new("TextButton", mainFrame)
+    btn.Size = UDim2.new(0.9, 0, 0, 40)
+    btn.BackgroundColor3 = Color3.fromRGB(40, 40, 50)
+    btn.Text = text
+    btn.TextColor3 = Color3.new(1, 1, 1)
+    Instance.new("UICorner", btn).CornerRadius = UDim.new(0, 5)
+    local active = false
+    btn.MouseButton1Click:Connect(function()
+        active = not active
+        btn.BackgroundColor3 = active and Color3.fromRGB(0, 170, 255) or Color3.fromRGB(40, 40, 50)
+        callback(active)
+    end)
+end
+
+-- Toggles
+createToggle("🚀 เริ่มโหมด AFK (วาร์ป+ตีเป้าหมายที่เลือก)", function(s) config.AFKMode = s end)
+createToggle("⚡ Speed Boost", function(s) config.SpeedBoost = s end)
+
+-- ================= ลอจิกการทำงาน =================
+
+player.Idled:Connect(function()
+    VirtualUser:Button2Down(Vector2.new(0,0), workspace.CurrentCamera.CFrame)
+    task.wait(1)
+    VirtualUser:Button2Up(Vector2.new(0,0), workspace.CurrentCamera.CFrame)
+end)
+
+RunService.RenderStepped:Connect(function()
+    if player.Character and player.Character:FindFirstChild("Humanoid") then
+        player.Character.Humanoid.WalkSpeed = config.SpeedBoost and 26 or 16
+    end
+
+    if config.AFKMode and player.Character and player.Character:FindFirstChild("HumanoidRootPart") then
+        local targetPlayer = Players:FindFirstChild(config.TargetName)
+        if targetPlayer and targetPlayer.Character and targetPlayer.Character:FindFirstChild("HumanoidRootPart") then
+            -- วาร์ปไปหลังเป้าหมายที่เลือก
+            local myRoot = player.Character.HumanoidRootPart
+            local targetRoot = targetPlayer.Character.HumanoidRootPart
+            myRoot.CFrame = targetRoot.CFrame + (targetRoot.CFrame.LookVector * -3)
+            
+            -- ตี
+            VirtualInputManager:SendMouseButtonEvent(0, 0, 0, true, game, 0)
+            task.wait(0.05)
+            VirtualInputManager:SendMouseButtonEvent(0, 0, 0, false, game, 0)
+        end
+    end
+end)
